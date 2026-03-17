@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cronograma Central</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hero">
+      <div>
+        <p class="eyebrow">Planejamento central</p>
+        <h1>Planejamento Central Mastertech 2026</h1>
+        <p class="hero-sync">
+          <span id="connectionStatus">Carregando dados...</span>
+          <span class="hero-sync-sep">•</span>
+          <span id="lastUpdated"></span>
+        </p>
+      </div>
+      <div class="hero-actions">
+        <button id="reloadButton" class="ghost-button" type="button">Atualizar</button>
+      </div>
+    </header>
+
+    <section class="toolbar">
+      <label>
+        <span>Horizonte</span>
+        <select id="rangeFilter">
+          <option value="14">Próximos 14 dias</option>
+          <option value="30" selected>Próximos 30 dias</option>
+          <option value="90">Próximos 90 dias</option>
+          <option value="all">Tudo</option>
+        </select>
+      </label>
+      <label>
+        <span>Projeto</span>
+        <select id="projectFilter">
+          <option value="">Todos</option>
+        </select>
+      </label>
+      <label>
+        <span>Status</span>
+        <select id="statusFilter">
+          <option value="">Todos</option>
+        </select>
+      </label>
+      <label>
+        <span>Responsável</span>
+        <select id="ownerFilter">
+          <option value="">Todos</option>
+        </select>
+      </label>
+      <label class="search-field">
+        <span>Busca</span>
+        <input id="searchInput" type="search" placeholder="Projeto, nome, ciclo...">
+      </label>
+    </section>
+
+    <section class="summary-grid" id="summaryGrid"></section>
+
+    <main id="timeline" class="timeline" aria-live="polite"></main>
+  </div>
+
+  <template id="dayTemplate">
+    <section class="day-group">
+      <div class="day-header">
+        <div>
+          <p class="day-label"></p>
+          <h2 class="day-title"></h2>
+          <p class="day-subtle"></p>
+        </div>
+      </div>
+      <div class="day-items"></div>
+    </section>
+  </template>
+
+  <template id="itemTemplate">
+    <article class="timeline-item">
+      <button class="item-button" type="button">
+        <span class="type-bar"></span>
+        <div class="item-grid">
+          <div class="item-col item-col-date">
+            <p class="item-label">Data</p>
+            <span class="item-date"></span>
+          </div>
+          <div class="item-col item-col-project">
+            <p class="item-label">Projeto</p>
+            <p class="item-project"></p>
+          </div>
+          <div class="item-col item-col-activity">
+            <p class="item-label">Atividade</p>
+            <h3 class="item-name"></h3>
+            <p class="item-meta"></p>
+          </div>
+          <div class="item-col item-col-owner">
+            <p class="item-label">Responsável</p>
+            <p class="item-owner"></p>
+          </div>
+          <div class="item-col item-col-status">
+            <p class="item-label">Status</p>
+            <div class="item-status-row">
+              <span class="item-status-dot" aria-hidden="true"></span>
+              <span class="item-status-text"></span>
+            </div>
+          </div>
+        </div>
+      </button>
+      <div class="item-details" hidden></div>
+    </article>
+  </template>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
