@@ -13,11 +13,15 @@
   --shadow: 0 18px 40px rgba(62, 44, 24, 0.08);
   --radius: 20px;
   --radius-sm: 14px;
-  --font: "Manrope", sans-serif;
+  --font: "IBM Plex Sans", sans-serif;
 }
 
 * {
   box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 body {
@@ -150,6 +154,56 @@ select {
   margin-bottom: 16px;
 }
 
+.view-switcher {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.segmented-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(255, 250, 240, 0.92);
+  border: 1px solid rgba(64, 49, 32, 0.08);
+  box-shadow: var(--shadow);
+}
+
+.segmented-button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 10px 16px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.segmented-button.is-active {
+  background: #fff;
+  color: var(--text);
+}
+
+.calendar-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.calendar-month-label {
+  margin: 0;
+  min-width: 180px;
+  text-align: center;
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
 .summary-card {
   border-radius: var(--radius);
   padding: 18px;
@@ -171,6 +225,94 @@ select {
 .timeline {
   display: grid;
   gap: 16px;
+}
+
+.calendar-view {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.calendar-weekday,
+.calendar-day {
+  backdrop-filter: blur(14px);
+  background: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow: var(--shadow);
+  border-radius: 18px;
+}
+
+.calendar-weekday {
+  padding: 12px 14px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.calendar-day {
+  min-height: 165px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.calendar-day.is-outside-month {
+  opacity: 0.45;
+}
+
+.calendar-day.is-today {
+  outline: 2px solid rgba(217, 93, 57, 0.18);
+}
+
+.calendar-day-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.calendar-day-number {
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.calendar-day-count {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.calendar-day-items {
+  display: grid;
+  gap: 6px;
+}
+
+.calendar-pill {
+  border-radius: 12px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.82);
+  border-left: 4px solid var(--accent);
+}
+
+.calendar-pill strong,
+.calendar-pill p {
+  margin: 0;
+}
+
+.calendar-pill strong {
+  display: block;
+  font-size: 0.84rem;
+  line-height: 1.2;
+}
+
+.calendar-pill p {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.2;
 }
 
 .day-group {
@@ -303,7 +445,7 @@ select {
 
 .item-date {
   color: var(--text);
-  font-size: 0.96rem;
+  font-size: 0.88rem;
   font-weight: 600;
 }
 
@@ -430,6 +572,15 @@ select {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .view-switcher {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .calendar-view {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .item-grid {
     grid-template-columns: 135px 180px minmax(0, 1fr) 120px;
   }
@@ -450,7 +601,6 @@ select {
     padding-top: 16px;
   }
 
-  .hero,
   .hero {
     flex-direction: column;
   }
@@ -460,21 +610,80 @@ select {
     grid-template-columns: 1fr;
   }
 
+  .calendar-toolbar {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .calendar-month-label {
+    min-width: 0;
+  }
+
+  .calendar-view {
+    grid-template-columns: 1fr;
+  }
+
+  .calendar-weekday {
+    display: none;
+  }
+
   .day-header {
     flex-direction: column;
     align-items: flex-start;
   }
 
   .item-grid {
-    grid-template-columns: 1fr;
-    gap: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
   }
 
-  .item-col-owner,
+  .item-col {
+    width: 100%;
+    padding: 12px 0;
+    border-right: 0;
+    border-top: 1px solid rgba(64, 49, 32, 0.08);
+  }
+
+  .item-col-date {
+    order: 1;
+    border-top: 0;
+  }
+
+  .item-col-activity {
+    order: 2;
+  }
+
+  .item-col-project {
+    order: 3;
+  }
+
+  .item-col-owner {
+    order: 4;
+  }
+
   .item-col-status {
-    grid-column: auto;
-    grid-row: auto;
-    justify-self: flex-start;
+    order: 5;
+    align-items: flex-start;
+  }
+
+  .item-label {
+    margin-bottom: 4px;
+  }
+
+  .item-name {
+    font-size: 1rem;
+  }
+
+  .item-project,
+  .item-owner,
+  .item-date,
+  .item-status-text {
+    font-size: 0.88rem;
+  }
+
+  .item-meta {
+    margin-top: 6px;
   }
 
   .detail-step {

@@ -6,7 +6,7 @@
   <title>Cronograma Central</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -62,7 +62,20 @@
 
     <section class="summary-grid" id="summaryGrid"></section>
 
+    <section class="view-switcher">
+      <div class="segmented-control" role="tablist" aria-label="Visualização">
+        <button id="listViewButton" class="segmented-button is-active" type="button">Lista</button>
+        <button id="calendarViewButton" class="segmented-button" type="button">Calendário</button>
+      </div>
+      <div id="calendarToolbar" class="calendar-toolbar" hidden>
+        <button id="prevMonthButton" class="ghost-button" type="button">Anterior</button>
+        <p id="calendarMonthLabel" class="calendar-month-label"></p>
+        <button id="nextMonthButton" class="ghost-button" type="button">Próximo</button>
+      </div>
+    </section>
+
     <main id="timeline" class="timeline" aria-live="polite"></main>
+    <section id="calendarView" class="calendar-view" hidden aria-live="polite"></section>
   </div>
 
   <template id="dayTemplate">
@@ -113,6 +126,6 @@
     </article>
   </template>
 
-  <script src="./app.js" defer></script>
+  <script src="./app.js?v=2" defer></script>
 </body>
 </html>

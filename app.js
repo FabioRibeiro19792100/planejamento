@@ -3,6 +3,8 @@ const state = {
   filteredItems: [],
   selectedUid: null,
   lastUpdated: null,
+  view: "list",
+  calendarDate: stripTime(new Date()),
 };
 
 const SHEET_ID = "1cfybPC8rbcaP13llA7qwChlSrauYYgPsH6yxNzlbCqE";
@@ -19,6 +21,13 @@ const dom = {
   rangeFilter: document.querySelector("#rangeFilter"),
   searchInput: document.querySelector("#searchInput"),
   reloadButton: document.querySelector("#reloadButton"),
+  listViewButton: document.querySelector("#listViewButton"),
+  calendarViewButton: document.querySelector("#calendarViewButton"),
+  calendarToolbar: document.querySelector("#calendarToolbar"),
+  calendarMonthLabel: document.querySelector("#calendarMonthLabel"),
+  prevMonthButton: document.querySelector("#prevMonthButton"),
+  nextMonthButton: document.querySelector("#nextMonthButton"),
+  calendarView: document.querySelector("#calendarView"),
   dayTemplate: document.querySelector("#dayTemplate"),
   itemTemplate: document.querySelector("#itemTemplate"),
 };
@@ -54,6 +63,10 @@ function bindEvents() {
   dom.ownerFilter.addEventListener("change", applyFilters);
   dom.rangeFilter.addEventListener("change", applyFilters);
   dom.searchInput.addEventListener("input", applyFilters);
+  dom.listViewButton.addEventListener("click", () => setView("list"));
+  dom.calendarViewButton.addEventListener("click", () => setView("calendar"));
+  dom.prevMonthButton.addEventListener("click", () => shiftCalendarMonth(-1));
+  dom.nextMonthButton.addEventListener("click", () => shiftCalendarMonth(1));
 }
 
 async function loadData() {
@@ -267,13 +280,26 @@ function applyFilters() {
       return text.includes(search);
     });
   }
-  if (range !== "all") {
+  if (state.view !== "calendar" && range !== "all") {
     const limit = addDays(today, Number(range));
     items = items.filter((item) => item.data >= today && item.data <= limit);
   }
 
   state.filteredItems = items;
   renderSummary(items);
+  renderCurrentView(items);
+}
+
+function renderCurrentView(items) {
+  if (state.view === "calendar") {
+    dom.timeline.hidden = true;
+    dom.calendarView.hidden = false;
+    renderCalendar(items);
+    return;
+  }
+
+  dom.timeline.hidden = false;
+  dom.calendarView.hidden = true;
   renderTimeline(items);
 }
 
@@ -324,6 +350,75 @@ function renderTimeline(items) {
   });
 }
 
+function renderCalendar(items) {
+  dom.calendarView.innerHTML = "";
+  dom.calendarMonthLabel.textContent = formatMonthYear(state.calendarDate);
+
+  const weekdays = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sab"];
+  weekdays.forEach((weekday) => {
+    const node = document.createElement("div");
+    node.className = "calendar-weekday";
+    node.textContent = weekday;
+    dom.calendarView.appendChild(node);
+  });
+
+  const firstDay = new Date(state.calendarDate.getFullYear(), state.calendarDate.getMonth(), 1);
+  const lastDay = new Date(state.calendarDate.getFullYear(), state.calendarDate.getMonth() + 1, 0);
+  const startDate = addDays(firstDay, -firstDay.getDay());
+  const endDate = addDays(lastDay, 6 - lastDay.getDay());
+  const today = stripTime(new Date());
+
+  for (let date = new Date(startDate); date <= endDate; date = addDays(date, 1)) {
+    const dayNode = document.createElement("article");
+    dayNode.className = "calendar-day";
+
+    if (date.getMonth() !== state.calendarDate.getMonth()) {
+      dayNode.classList.add("is-outside-month");
+    }
+    if (toDateKey(date) === toDateKey(today)) {
+      dayNode.classList.add("is-today");
+    }
+
+    const dayItems = items.filter((item) => toDateKey(item.data) === toDateKey(date));
+
+    const head = document.createElement("div");
+    head.className = "calendar-day-head";
+    head.innerHTML = `
+      <span class="calendar-day-number">${date.getDate()}</span>
+      <span class="calendar-day-count">${dayItems.length ? `${dayItems.length} item(ns)` : ""}</span>
+    `;
+
+    const list = document.createElement("div");
+    list.className = "calendar-day-items";
+    dayItems.slice(0, 4).forEach((item) => {
+      const pill = document.createElement("button");
+      pill.type = "button";
+      pill.className = "calendar-pill";
+      pill.style.borderLeftColor = colorForType(item.tipo);
+      pill.innerHTML = `
+        <strong>${escapeHtml(normalizeDisplayText(item.nome))}</strong>
+        <p>${escapeHtml(normalizeDisplayText(item.projeto))}</p>
+      `;
+      pill.addEventListener("click", () => {
+        state.selectedUid = item.uid;
+        setView("list");
+      });
+      list.appendChild(pill);
+    });
+
+    if (dayItems.length > 4) {
+      const more = document.createElement("p");
+      more.className = "calendar-day-count";
+      more.textContent = `+${dayItems.length - 4} mais`;
+      list.appendChild(more);
+    }
+
+    dayNode.appendChild(head);
+    dayNode.appendChild(list);
+    dom.calendarView.appendChild(dayNode);
+  }
+}
+
 function renderItem(item) {
   const fragment = dom.itemTemplate.content.cloneNode(true);
   const article = fragment.querySelector(".timeline-item");
@@ -356,10 +451,10 @@ function renderItem(item) {
 
   typeBar.style.background = colorForType(item.tipo);
   if (nameNode) {
-    nameNode.textContent = item.nome;
+    nameNode.textContent = normalizeDisplayText(item.nome);
   }
   if (projectNode) {
-    projectNode.textContent = item.projeto;
+    projectNode.textContent = normalizeDisplayText(item.projeto);
   }
   if (dateNode) {
     dateNode.textContent = formatDateWithWeekday(item.data);
@@ -368,10 +463,10 @@ function renderItem(item) {
     metaNode.textContent = buildMeta(item);
   }
   if (ownerNode) {
-    ownerNode.textContent = item.responsavel || "Nao definido";
+    ownerNode.textContent = normalizeDisplayText(item.responsavel || "Nao definido");
   }
   if (statusText) {
-    statusText.textContent = item.status;
+    statusText.textContent = normalizeDisplayText(item.status);
   }
   if (statusDot) {
     statusDot.classList.add(`status-${slugify(item.status)}`);
@@ -414,7 +509,7 @@ function renderDetails(item) {
     content.className = "detail-content";
 
     const strong = document.createElement("strong");
-    strong.textContent = step.nome;
+    strong.textContent = normalizeDisplayText(step.nome);
 
     const description = document.createElement("p");
     description.textContent = buildMeta(step);
@@ -436,12 +531,47 @@ function toggleDetails(uid) {
   renderTimeline(state.filteredItems);
 }
 
+function setView(view) {
+  const previousView = state.view;
+  state.view = view;
+  if (view === "calendar" && dom.rangeFilter) {
+    dom.rangeFilter.value = "all";
+  }
+  if (view !== previousView) {
+    applyFilters();
+  }
+  dom.listViewButton.classList.toggle("is-active", view === "list");
+  dom.calendarViewButton.classList.toggle("is-active", view === "calendar");
+  if (dom.calendarToolbar) {
+    dom.calendarToolbar.hidden = view !== "calendar";
+  }
+  if (dom.timeline) {
+    dom.timeline.hidden = view === "calendar";
+  }
+  if (dom.calendarView) {
+    dom.calendarView.hidden = view !== "calendar";
+  }
+  renderCurrentView(state.filteredItems);
+}
+
+function shiftCalendarMonth(delta) {
+  state.calendarDate = new Date(state.calendarDate.getFullYear(), state.calendarDate.getMonth() + delta, 1);
+  renderCurrentView(state.filteredItems);
+}
+
 function buildMeta(item) {
   const parts = [];
   if (item.notas) {
-    parts.push(item.notas);
+    parts.push(normalizeDisplayText(item.notas));
   }
   return parts.join(" • ");
+}
+
+function normalizeDisplayText(value) {
+  return String(value ?? "")
+    .replace(/\s*[–—-]\s*/g, " | ")
+    .replace(/\s+\|\s+/g, " | ")
+    .trim();
 }
 
 function groupByDay(items) {
@@ -503,6 +633,13 @@ function formatDateTime(date) {
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+  }).format(date);
+}
+
+function formatMonthYear(date) {
+  return new Intl.DateTimeFormat("pt-BR", {
+    month: "long",
+    year: "numeric",
   }).format(date);
 }
 
