@@ -27,40 +27,42 @@
     </header>
 
     <section class="toolbar">
-      <label>
-        <span>Horizonte</span>
-        <select id="rangeFilter">
-          <option value="14">Próximos 14 dias</option>
-          <option value="30" selected>Próximos 30 dias</option>
-          <option value="90">Próximos 90 dias</option>
-          <option value="all">Tudo</option>
-        </select>
-      </label>
-      <label>
-        <span>Projeto</span>
-        <select id="projectFilter">
-          <option value="">Todos</option>
-        </select>
-      </label>
-      <label>
-        <span>Status</span>
-        <select id="statusFilter">
-          <option value="">Todos</option>
-        </select>
-      </label>
-      <label>
-        <span>Responsável</span>
-        <select id="ownerFilter">
-          <option value="">Todos</option>
-        </select>
-      </label>
-      <label class="search-field">
-        <span>Busca</span>
-        <input id="searchInput" type="search" placeholder="Projeto, nome, ciclo...">
-      </label>
+      <div class="toolbar-grid">
+        <label>
+          <span>Horizonte</span>
+          <select id="rangeFilter">
+            <option value="14">Próximos 14 dias</option>
+            <option value="30" selected>Próximos 30 dias</option>
+            <option value="90">Próximos 90 dias</option>
+            <option value="all">Tudo</option>
+          </select>
+        </label>
+        <label>
+          <span>Projeto</span>
+          <select id="projectFilter">
+            <option value="">Todos</option>
+          </select>
+        </label>
+        <label>
+          <span>Status</span>
+          <select id="statusFilter">
+            <option value="">Todos</option>
+          </select>
+        </label>
+        <label class="search-field">
+          <span>Busca</span>
+          <input id="searchInput" type="search" placeholder="Projeto, nome, ciclo...">
+        </label>
+      </div>
+      <div class="toolbar-owners">
+        <p class="toolbar-owners-label">Responsáveis</p>
+        <div id="ownerFilterChips" class="toolbar-owners-list"></div>
+      </div>
     </section>
 
     <section class="summary-grid" id="summaryGrid"></section>
+
+    <section id="weeklyOverview" class="weekly-overview"></section>
 
     <section class="view-switcher">
       <div class="segmented-control" role="tablist" aria-label="Visualização">
@@ -126,6 +128,6 @@
     </article>
   </template>
 
-  <script src="./app.js?v=2" defer></script>
+  <script src="./app.js?v=7" defer></script>
 </body>
 </html>

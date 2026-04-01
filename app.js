@@ -7,17 +7,17 @@ const state = {
   calendarDate: stripTime(new Date()),
 };
 
-const SHEET_ID = "1cfybPC8rbcaP13llA7qwChlSrauYYgPsH6yxNzlbCqE";
-const SHEET_NAME = "planejamento";
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyJnA85_lUNCvTw5Yl4lqX5sE4s4LIXWPm_fIck8NfRH6SsZyxlJdFH_2lVoGfBD_TRDA/exec";
 
 const dom = {
   timeline: document.querySelector("#timeline"),
+  weeklyOverview: document.querySelector("#weeklyOverview"),
   summaryGrid: document.querySelector("#summaryGrid"),
   connectionStatus: document.querySelector("#connectionStatus"),
   lastUpdated: document.querySelector("#lastUpdated"),
   projectFilter: document.querySelector("#projectFilter"),
   statusFilter: document.querySelector("#statusFilter"),
-  ownerFilter: document.querySelector("#ownerFilter"),
+  ownerFilterChips: document.querySelector("#ownerFilterChips"),
   rangeFilter: document.querySelector("#rangeFilter"),
   searchInput: document.querySelector("#searchInput"),
   reloadButton: document.querySelector("#reloadButton"),
@@ -59,9 +59,11 @@ function init() {
 function bindEvents() {
   dom.reloadButton.addEventListener("click", loadData);
   dom.projectFilter.addEventListener("change", applyFilters);
+  dom.projectFilter.addEventListener("input", applyFilters);
   dom.statusFilter.addEventListener("change", applyFilters);
-  dom.ownerFilter.addEventListener("change", applyFilters);
+  dom.statusFilter.addEventListener("input", applyFilters);
   dom.rangeFilter.addEventListener("change", applyFilters);
+  dom.rangeFilter.addEventListener("input", applyFilters);
   dom.searchInput.addEventListener("input", applyFilters);
   dom.listViewButton.addEventListener("click", () => setView("list"));
   dom.calendarViewButton.addEventListener("click", () => setView("calendar"));
@@ -73,10 +75,16 @@ async function loadData() {
   dom.connectionStatus.textContent = "Carregando planilha...";
 
   try {
-    const rows = await fetchSheetRows(SHEET_ID, SHEET_NAME);
+    const rows = await fetchSheetRows();
     state.rawItems = normalizeRows(rows);
     state.lastUpdated = new Date();
+    state.view = "list";
     populateFilters(state.rawItems);
+    dom.listViewButton.classList.add("is-active");
+    dom.calendarViewButton.classList.remove("is-active");
+    dom.timeline.hidden = false;
+    dom.calendarView.hidden = true;
+    dom.calendarToolbar.hidden = true;
     applyFilters();
     dom.connectionStatus.textContent = `${state.rawItems.length} atividades carregadas da base principal.`;
     dom.lastUpdated.textContent = `Atualizado em ${formatDateTime(state.lastUpdated)}`;
@@ -88,70 +96,24 @@ async function loadData() {
   }
 }
 
-async function fetchSheetRows(sheetId, sheetName) {
-  const url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?sheet=${encodeURIComponent(sheetName)}&tqx=out:json`;
-  const response = await fetch(url);
+async function fetchSheetRows() {
+  if (!APPS_SCRIPT_URL) {
+    throw new Error("Configure a URL do Apps Script em app.js.");
+  }
+
+  const url = `${APPS_SCRIPT_URL}${APPS_SCRIPT_URL.includes("?") ? "&" : "?"}ts=${Date.now()}`;
+  const response = await fetch(url, { cache: "no-store" });
 
   if (!response.ok) {
-    throw new Error("Falha ao acessar a URL da planilha.");
+    throw new Error("Falha ao acessar a API do Apps Script.");
   }
 
-  const text = await response.text();
-  const json = parseGvizResponse(text);
-  const table = json.table;
-
-  if (!table || !table.cols || !table.rows) {
-    throw new Error("A resposta da planilha veio vazia ou em formato inesperado.");
+  const json = await response.json();
+  if (!json || !Array.isArray(json.items)) {
+    throw new Error("A resposta da API veio vazia ou em formato inesperado.");
   }
 
-  const headers = table.cols.map((column) => sanitizeHeader(column.label));
-  return table.rows.map((row) => {
-    const record = {};
-    headers.forEach((header, index) => {
-      record[header] = cellToString(row.c?.[index]);
-    });
-    return record;
-  });
-}
-
-function parseGvizResponse(text) {
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-
-  if (start === -1 || end === -1) {
-    throw new Error("Nao foi possivel interpretar a resposta do Google Sheets.");
-  }
-
-  return JSON.parse(text.slice(start, end + 1));
-}
-
-function sanitizeHeader(value) {
-  return String(value || "")
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/\s+/g, "_");
-}
-
-function cellToString(cell) {
-  if (!cell) {
-    return "";
-  }
-
-  if (cell.f) {
-    return String(cell.f).trim();
-  }
-
-  if (cell.v === null || cell.v === undefined) {
-    return "";
-  }
-
-  if (typeof cell.v === "string") {
-    return cell.v.trim();
-  }
-
-  return String(cell.v).trim();
+  return json.items;
 }
 
 function normalizeRows(rows) {
@@ -184,6 +146,16 @@ function parseSheetDate(value) {
     return null;
   }
 
+  const brMatch = String(value).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (brMatch) {
+    return new Date(Number(brMatch[3]), Number(brMatch[2]) - 1, Number(brMatch[1]));
+  }
+
+  const isoMatch = String(value).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    return new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
+  }
+
   if (/^Date\(/.test(value)) {
     const parts = value.match(/\d+/g)?.map(Number);
     if (!parts || parts.length < 3) {
@@ -195,11 +167,6 @@ function parseSheetDate(value) {
   const isoCandidate = new Date(value);
   if (!Number.isNaN(isoCandidate.valueOf())) {
     return stripTime(isoCandidate);
-  }
-
-  const brMatch = value.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (brMatch) {
-    return new Date(Number(brMatch[3]), Number(brMatch[2]) - 1, Number(brMatch[1]));
   }
 
   return null;
@@ -227,7 +194,7 @@ function normalizeStatus(value) {
 function populateFilters(items) {
   fillSelect(dom.projectFilter, uniqueValues(items.map((item) => item.projeto)), "Todos");
   fillSelect(dom.statusFilter, uniqueValues(items.map((item) => item.status)), "Todos");
-  fillSelect(dom.ownerFilter, uniqueValues(items.map((item) => item.responsavel).filter(Boolean)), "Todos");
+  fillOwnerCheckboxes(uniquePeople(items.flatMap((item) => splitResponsibleNames(item.responsavel)).filter(Boolean)));
 }
 
 function fillSelect(select, values, defaultLabel) {
@@ -253,24 +220,70 @@ function uniqueValues(values) {
   return [...new Set(values)].sort((a, b) => a.localeCompare(b, "pt-BR"));
 }
 
+function uniquePeople(values) {
+  const byNormalized = new Map();
+
+  values.forEach((value) => {
+    const normalized = normalizeFilterValue(value);
+    if (!normalized) {
+      return;
+    }
+    if (!byNormalized.has(normalized)) {
+      byNormalized.set(normalized, value.trim());
+    }
+  });
+
+  return [...byNormalized.values()].sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
+
+function fillOwnerCheckboxes(values) {
+  const selected = getSelectedOwners();
+  dom.ownerFilterChips.innerHTML = "";
+
+  values.forEach((value) => {
+    const label = document.createElement("label");
+    label.className = "toolbar-owner-option";
+
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.value = value;
+    input.checked = selected.includes(value);
+    input.addEventListener("change", applyFilters);
+
+    const text = document.createElement("span");
+    text.textContent = value;
+
+    label.appendChild(input);
+    label.appendChild(text);
+    dom.ownerFilterChips.appendChild(label);
+  });
+}
+
 function applyFilters() {
   const today = stripTime(new Date());
-  const project = dom.projectFilter.value;
-  const status = dom.statusFilter.value;
-  const owner = dom.ownerFilter.value;
+  const project = normalizeFilterValue(dom.projectFilter.value);
+  const status = normalizeFilterValue(dom.statusFilter.value);
+  const owners = getSelectedOwners().map((name) => normalizeFilterValue(name));
   const search = dom.searchInput.value.trim().toLowerCase();
   const range = dom.rangeFilter.value;
 
   let items = [...state.rawItems];
 
+  // "Tudo" no contexto operacional significa todo o horizonte futuro,
+  // nao o historico inteiro do ano.
+  items = items.filter((item) => item.data >= today);
+
   if (project) {
-    items = items.filter((item) => item.projeto === project);
+    items = items.filter((item) => normalizeFilterValue(item.projeto) === project);
   }
   if (status) {
-    items = items.filter((item) => item.status === status);
+    items = items.filter((item) => normalizeFilterValue(item.status) === status);
   }
-  if (owner) {
-    items = items.filter((item) => item.responsavel === owner);
+  if (owners.length) {
+    items = items.filter((item) => {
+      const itemOwners = splitResponsibleNames(item.responsavel).map((name) => normalizeFilterValue(name));
+      return owners.some((owner) => itemOwners.includes(owner));
+    });
   }
   if (search) {
     items = items.filter((item) => {
@@ -287,6 +300,7 @@ function applyFilters() {
 
   state.filteredItems = items;
   renderSummary(items);
+  renderWeeklyOverview(items);
   renderCurrentView(items);
 }
 
@@ -321,6 +335,155 @@ function renderSummary(items) {
   dom.summaryGrid.innerHTML = cards
     .map((card) => `<article class="summary-card"><p>${card.label}</p><strong>${card.value}</strong></article>`)
     .join("");
+}
+
+function renderWeeklyOverview(items) {
+  const today = stripTime(new Date());
+  const weekStart = startOfWeek(today);
+  const weekEnd = addDays(weekStart, 6);
+  const nextWeekStart = addDays(weekEnd, 1);
+  const nextWeekEnd = addDays(nextWeekStart, 6);
+
+  const thisWeek = items.filter((item) => item.data >= weekStart && item.data <= weekEnd);
+  const nextWeek = items.filter((item) => item.data >= nextWeekStart && item.data <= nextWeekEnd);
+
+  const deliveries = thisWeek.filter((item) => isPrimaryDelivery(item));
+  const preparations = thisWeek.filter((item) => !isPrimaryDelivery(item) && (item.gerado || item.tipo !== "evento"));
+  const summary = buildWeeklyPanoramicSummary(thisWeek, deliveries, preparations);
+  const energy = buildWeeklyEnergy(thisWeek, deliveries, preparations);
+  const dispersions = buildWeeklyDispersions(thisWeek);
+  const radar = buildWeeklyPanoramicRadar(nextWeek);
+
+  dom.weeklyOverview.innerHTML = `
+    <details class="overview-shell">
+      <summary class="overview-toggle">
+        <div class="overview-header">
+          <div>
+            <h2>Briefing da Semana</h2>
+            <p class="overview-period">${formatDate(weekStart)} a ${formatDate(weekEnd)}</p>
+            <p class="overview-summary">${escapeHtml(summary)}</p>
+          </div>
+          <span class="overview-chevron">›</span>
+        </div>
+      </summary>
+      <div class="overview-content">
+        <div class="overview-grid">
+        <article class="overview-block">
+          <h3><span class="overview-icon">→</span> Onde Colocar Energia</h3>
+          ${renderOverviewBullets(energy, "Sem frentes dominantes nesta semana.")}
+        </article>
+        <article class="overview-block">
+          <h3><span class="overview-icon">△</span> O Que Pode Nos Dispersar</h3>
+          ${renderOverviewBullets(dispersions, "Nao ha sinais fortes de dispersao nesta semana.")}
+        </article>
+        <article class="overview-block">
+          <h3><span class="overview-icon">↗</span> Semana Seguinte</h3>
+          ${renderOverviewBullets(radar, "Nada no radar para a proxima semana.")}
+        </article>
+        </div>
+      </div>
+    </details>
+  `;
+}
+
+function renderOverviewBullets(items, emptyMessage) {
+  if (!items.length) {
+    return `<p class="overview-empty">${emptyMessage}</p>`;
+  }
+
+  return `
+    <div class="overview-list">
+      ${items
+        .map(
+          (item) => `
+            <p class="overview-bullet">- ${escapeHtml(item)}</p>
+          `,
+        )
+        .join("")}
+    </div>
+  `;
+}
+
+function buildWeeklyPanoramicSummary(thisWeek, deliveries, preparations) {
+  if (!thisWeek.length) {
+    return "A semana esta vazia no cronograma atual.";
+  }
+
+  const dominantProjects = uniqueValues(thisWeek.map((item) => item.projeto)).slice(0, 3).join(", ");
+  if (preparations.length >= deliveries.length) {
+    return `Esta e uma semana mais de preparacao e destravamento do que de volume final. A leitura geral aponta para concentracao em ${dominantProjects}, com necessidade de coordenacao antes de entrar no proximo ciclo com pendencias abertas.`;
+  }
+  return `A semana pede execucao com foco e pouca dispersao. As frentes de ${dominantProjects} concentram o que realmente importa agora, e a qualidade da semana depende mais de clareza de dono do que de volume bruto.`;
+}
+
+function buildWeeklyEnergy(items, deliveries, preparations) {
+  const bullets = [];
+  const dominantProjects = uniqueValues(items.map((item) => item.projeto)).slice(0, 3);
+
+  if (dominantProjects.length) {
+    bullets.push(`A energia da semana deveria se concentrar em ${dominantProjects.join(", ")}, porque e nessas frentes que a preparacao desta semana afeta a capacidade de entrar bem na seguinte.`);
+  }
+
+  if (preparations.length) {
+    const first = preparations[0];
+    bullets.push(`O principal ganho desta semana vem de destravar ${normalizeDisplayText(first.nome)} em ${normalizeDisplayText(first.projeto)}, em vez de pulverizar atencao em frentes menores.`);
+  }
+
+  if (deliveries.length) {
+    const first = deliveries[0];
+    bullets.push(`Entre as entregas ja visiveis, ${normalizeDisplayText(first.nome)} e a que melhor representa o centro de gravidade da semana.`);
+  }
+
+  return bullets.slice(0, 3);
+}
+
+function buildWeeklyDispersions(items) {
+  const bullets = [];
+  const withoutOwner = items.filter((item) => !item.responsavel);
+  const congestedDays = groupByDay(items).filter(([, dayItems]) => dayItems.length >= 3);
+  const recurringMeetings = items.filter((item) => normalizeFilterValue(item.nome).includes("reuniao"));
+
+  if (withoutOwner.length) {
+    const projects = uniqueValues(withoutOwner.map((item) => item.projeto)).slice(0, 2);
+    bullets.push(`Ainda ha atividades sem dono claro, especialmente em ${projects.join(" e ")}, e isso tende a empurrar o time para reacao em vez de preparo.`);
+  }
+
+  if (congestedDays.length) {
+    bullets.push("A semana esta comprimida em poucos dias, o que pode transformar coordenacao em atropelo se tudo disputar a mesma janela.");
+  }
+
+  if (recurringMeetings.length && items.length > recurringMeetings.length) {
+    bullets.push("Rotinas recorrentes podem roubar foco das frentes mais estruturantes se nao entrarem em modo manutencao.");
+  }
+
+  return bullets.slice(0, 3);
+}
+
+function buildWeeklyPanoramicRadar(items) {
+  const primary = items.filter((item) => isPrimaryDelivery(item)).slice(0, 3);
+
+  return primary.map(
+    (item) =>
+      `${formatShortDate(item.data)} traz ${normalizeDisplayText(item.nome)} em ${normalizeDisplayText(item.projeto)}, entao a semana atual precisa terminar mais organizada do que cheia.`,
+  );
+}
+
+function isPrimaryDelivery(item) {
+  const tipo = normalizeFilterValue(item.tipo);
+  const nome = normalizeFilterValue(item.nome);
+
+  if (!item.gerado) {
+    return true;
+  }
+
+  return (
+    tipo === "evento" ||
+    nome.includes("oficina") ||
+    nome.includes("lancamento") ||
+    nome.includes("reuniao") ||
+    nome.includes("expedicao") ||
+    nome.includes("jam")
+  );
 }
 
 function renderTimeline(items) {
@@ -443,6 +606,12 @@ function renderItem(item) {
   }
 
   const dayOffset = diffInDays(item.data, stripTime(new Date()));
+  const weekend = isWeekend(item.data);
+
+  if (weekend) {
+    article.classList.add("is-weekend");
+  }
+
   if (dayOffset < 0) {
     article.classList.add("is-overdue");
   } else if (dayOffset <= 3) {
@@ -460,7 +629,7 @@ function renderItem(item) {
     dateNode.textContent = formatDateWithWeekday(item.data);
   }
   if (metaNode) {
-    metaNode.textContent = buildMeta(item);
+    metaNode.innerHTML = buildMeta(item, weekend);
   }
   if (ownerNode) {
     ownerNode.textContent = normalizeDisplayText(item.responsavel || "Nao definido");
@@ -478,13 +647,10 @@ function renderItem(item) {
 function renderDetails(item) {
   const wrapper = document.createElement("div");
   const title = document.createElement("h4");
-  title.textContent = "Proximas etapas do ciclo";
+  title.textContent = "Proximas etapas vinculadas";
   wrapper.appendChild(title);
 
-  const relatedItems = state.rawItems
-    .filter((candidate) => candidate.ciclo && candidate.ciclo === item.ciclo)
-    .sort((a, b) => a.data - b.data)
-    .filter((candidate) => candidate.data >= item.data);
+  const relatedItems = getLinkedFutureItems(item);
 
   const list = document.createElement("div");
   list.className = "detail-list";
@@ -526,6 +692,74 @@ function renderDetails(item) {
   return wrapper;
 }
 
+function getLinkedFutureItems(item) {
+  const futureItems = state.rawItems
+    .filter((candidate) => candidate.uid !== item.uid && candidate.data > item.data)
+    .sort((a, b) => a.data - b.data);
+
+  const sameCycle = futureItems.filter(
+    (candidate) =>
+      normalizeFilterValue(candidate.ciclo) &&
+      normalizeFilterValue(candidate.ciclo) === normalizeFilterValue(item.ciclo),
+  );
+
+  if (sameCycle.length) {
+    return sameCycle;
+  }
+
+  const sameProjectAndTheme = futureItems.filter(
+    (candidate) =>
+      normalizeFilterValue(candidate.projeto) === normalizeFilterValue(item.projeto) &&
+      sharesRelevantToken(item, candidate),
+  );
+
+  if (sameProjectAndTheme.length) {
+    return sameProjectAndTheme;
+  }
+
+  return [];
+}
+
+function sharesRelevantToken(baseItem, candidate) {
+  const baseTokens = extractRelevantTokens(baseItem);
+  const candidateTokens = extractRelevantTokens(candidate);
+
+  return candidateTokens.some((token) => baseTokens.includes(token));
+}
+
+function extractRelevantTokens(item) {
+  const text = [item.projeto, item.ciclo, item.nome].join(" ");
+  const stopwords = new Set([
+    "academia",
+    "led",
+    "divulgacao",
+    "inscricoes",
+    "inscricao",
+    "abre",
+    "fecha",
+    "prep",
+    "preparacao",
+    "aprovacao",
+    "envia",
+    "material",
+    "workshop",
+    "evento",
+    "triagem",
+    "call",
+    "de",
+    "da",
+    "do",
+    "das",
+    "dos",
+    "e",
+  ]);
+
+  return normalizeFilterValue(text)
+    .split(/[^a-z0-9]+/)
+    .map((token) => token.trim())
+    .filter((token) => token.length >= 4 && !stopwords.has(token));
+}
+
 function toggleDetails(uid) {
   state.selectedUid = state.selectedUid === uid ? null : uid;
   renderTimeline(state.filteredItems);
@@ -536,6 +770,9 @@ function setView(view) {
   state.view = view;
   if (view === "calendar" && dom.rangeFilter) {
     dom.rangeFilter.value = "all";
+  }
+  if (view === "calendar") {
+    ensureCalendarDate(state.filteredItems);
   }
   if (view !== previousView) {
     applyFilters();
@@ -559,12 +796,47 @@ function shiftCalendarMonth(delta) {
   renderCurrentView(state.filteredItems);
 }
 
-function buildMeta(item) {
+function ensureCalendarDate(items) {
+  if (!items.length) {
+    return;
+  }
+
+  const visibleMonthHasItems = items.some(
+    (item) =>
+      item.data.getFullYear() === state.calendarDate.getFullYear() &&
+      item.data.getMonth() === state.calendarDate.getMonth(),
+  );
+
+  if (visibleMonthHasItems) {
+    return;
+  }
+
+  const today = stripTime(new Date());
+  const todayMonthHasItems = items.some(
+    (item) => item.data.getFullYear() === today.getFullYear() && item.data.getMonth() === today.getMonth(),
+  );
+
+  if (todayMonthHasItems) {
+    state.calendarDate = new Date(today.getFullYear(), today.getMonth(), 1);
+    return;
+  }
+
+  const firstUpcomingItem = items.find((item) => item.data >= today) || items[0];
+  state.calendarDate = new Date(firstUpcomingItem.data.getFullYear(), firstUpcomingItem.data.getMonth(), 1);
+}
+
+function buildMeta(item, weekend = false) {
   const parts = [];
   if (item.notas) {
     parts.push(normalizeDisplayText(item.notas));
   }
-  return parts.join(" • ");
+  let text = escapeHtml(parts.join(" • "));
+
+  if (weekend) {
+    text += `${text ? " " : ""}<span class="inline-tag is-weekend">! final de semana</span>`;
+  }
+
+  return text;
 }
 
 function normalizeDisplayText(value) {
@@ -572,6 +844,25 @@ function normalizeDisplayText(value) {
     .replace(/\s*[–—-]\s*/g, " | ")
     .replace(/\s+\|\s+/g, " | ")
     .trim();
+}
+
+function normalizeFilterValue(value) {
+  return String(value ?? "")
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function splitResponsibleNames(value) {
+  return String(value ?? "")
+    .split(/\s*(?:\/|\||,|;|\be\b)\s*/i)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+function getSelectedOwners() {
+  return [...dom.ownerFilterChips.querySelectorAll('input[type="checkbox"]:checked')].map((input) => input.value);
 }
 
 function groupByDay(items) {
@@ -620,6 +911,13 @@ function formatDateWithWeekday(date) {
   }).format(date);
 }
 
+function formatShortDate(date) {
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "short",
+  }).format(date);
+}
+
 function formatWeekday(date) {
   return new Intl.DateTimeFormat("pt-BR", {
     weekday: "long",
@@ -651,6 +949,17 @@ function addDays(date, days) {
   const result = new Date(date);
   result.setDate(result.getDate() + days);
   return result;
+}
+
+function startOfWeek(date) {
+  const day = date.getDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  return addDays(date, diff);
+}
+
+function isWeekend(date) {
+  const day = date.getDay();
+  return day === 0 || day === 6;
 }
 
 function diffInDays(a, b) {
